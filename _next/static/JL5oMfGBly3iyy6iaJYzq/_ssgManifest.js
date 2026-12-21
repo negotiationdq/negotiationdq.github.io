@@ -1,0 +1,1 @@
+self.__SSG_MANIFEST=new Set(["\u002Fquran\u002F[id]","\u002Fsettings\u002F[section]"]);self.__SSG_MANIFEST_CB&&self.__SSG_MANIFEST_CB()
