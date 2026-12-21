@@ -1,6 +1,6 @@
 /* Rafiq Al-Din service worker — offline-first shell, cached Quran API, cached audio. */
 
-const VERSION = "rafiq-v29";
+const VERSION = "rafiq-v44";
 const SHELL = `${VERSION}-shell`;
 const RUNTIME = `${VERSION}-runtime`;
 const AUDIO = "rafiq-audio-v1";
@@ -32,12 +32,34 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(SHELL);
+      const htmlTexts = [];
       await Promise.all(
         SHELL_URLS.map(async (url) => {
           try {
-            await cache.add(new Request(url, { cache: "reload" }));
+            const res = await fetch(new Request(url, { cache: "reload" }));
+            if (!res.ok) return;
+            const text = await res.clone().text();
+            await cache.put(url, res.clone());
+            if (res.headers.get("content-type")?.includes("text/html")) htmlTexts.push(text);
           } catch {
             /* a route may fail while the server builds; ignore */
+          }
+        }),
+      );
+      /* صفحات المسارات بتشير لملفات JS بتتحمّل عند الطلب. من غير ما نحفظها
+         هنا، فتح أي صفحة أول مرة وأنت أوفلاين بيطلع شاشة فاضية — لأن الكود
+         نفسه مش على الجهاز. بنقرا المراجع من الـHTML وبنحفظها مع الهيكل. */
+      const chunkUrls = new Set();
+      for (const text of htmlTexts) {
+        for (const m of text.matchAll(/(?:src|href)="(\/_next\/[^"]+)"/g)) chunkUrls.add(m[1]);
+      }
+      await Promise.all(
+        [...chunkUrls].map(async (url) => {
+          try {
+            if (await cache.match(url)) return;
+            await cache.add(new Request(url, { cache: "reload" }));
+          } catch {
+            /* ملف واحد ناقص مايوقفش التنصيب */
           }
         }),
       );
