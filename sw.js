@@ -1,6 +1,6 @@
 /* Rafiq Al-Din service worker — offline-first shell, cached Quran API, cached audio. */
 
-const VERSION = "rafiq-v55";
+const VERSION = "rafiq-v57";
 const SHELL = `${VERSION}-shell`;
 const RUNTIME = `${VERSION}-runtime`;
 const AUDIO = "rafiq-audio-v1";
@@ -91,6 +91,11 @@ const isPrayerApi = (url) => /api\.aladhan\.com/.test(url);
 const isPrivate = (url) => /\/api\/(admin|auth|vip)/.test(url);
 
 self.addEventListener("fetch", (event) => {
+  /* ملف تحقّق Search Console لازم يتقدّم من الشبكة زي ما هو، من غير كاش
+     ومن غير أي معالجة — الكاش ممكن يخزّن نسخة قديمة. */
+  try {
+    if (new URL(event.request.url).pathname === "/googlece6d9ac24b6d1e18.html") return;
+  } catch (e) {}
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
