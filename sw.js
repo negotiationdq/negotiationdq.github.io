@@ -1,6 +1,6 @@
 /* Rafiq Al-Din service worker — offline-first shell, cached Quran API, cached audio. */
 
-const VERSION = "rafiq-v54";
+const VERSION = "rafiq-v55";
 const SHELL = `${VERSION}-shell`;
 const RUNTIME = `${VERSION}-runtime`;
 const AUDIO = "rafiq-audio-v1";
