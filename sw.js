@@ -1,6 +1,6 @@
 /* Rafiq Al-Din service worker — offline-first shell, cached Quran API, cached audio. */
 
-const VERSION = "rafiq-v44";
+const VERSION = "rafiq-v47";
 const SHELL = `${VERSION}-shell`;
 const RUNTIME = `${VERSION}-runtime`;
 const AUDIO = "rafiq-audio-v1";
@@ -108,13 +108,30 @@ self.addEventListener("fetch", (event) => {
           /* مشغّل الصوت بيطلب جزء من الملف (206)، والـCache API بيرفض يخزّن
              ردود 206. فبعد ما الصوت يشتغل، بنجيب الملف كامل في الخلفية عشان
              يبقى محفوظ فعلاً — وإلا "سمعته مرة" مش معناه "هيشتغل أوفلاين". */
+          /* نفس درس السور: الصوت بيترجع الأول، والتخزين بعدين بحاله. لو
+             الكتابة فشلت (وiOS بيفشل) الصوت مش هيضيع — كان await cache.put
+             جوه نفس الـtry، فأي فشل في التخزين كان بيرجّع 504 لملف صوته سليم. */
           if (res.status === 200) {
-            await cache.put(req.url, res.clone());
+            const copy = res.clone();
+            void (async () => {
+              try {
+                await cache.put(req.url, copy);
+              } catch {
+                /* مفيش مساحة: الصوت وصل خلاص. */
+              }
+            })();
           } else if (res.status === 206) {
             void (async () => {
               try {
                 const full = await fetch(req.url, { headers: { Range: "" } });
-                if (full.ok && full.status === 200) await cache.put(req.url, full.clone());
+                if (full.ok && full.status === 200) {
+                  const whole = full.clone();
+                  try {
+                    await cache.put(req.url, whole);
+                  } catch {
+                    /* مفيش مساحة: الملف الكامل اتجاب والرد اللي اتسلّم مش متأثر. */
+                  }
+                }
               } catch {
                 /* الشبكة قطعت: الملف هيتحفظ في فرصة تانية */
               }
@@ -147,7 +164,16 @@ self.addEventListener("fetch", (event) => {
         if (runtimeHit) return runtimeHit;
         try {
           const res = await fetch(req);
-          if (res.ok) await runtime.put(req, res.clone());
+          if (res.ok) {
+            const copy = res.clone();
+            void (async () => {
+              try {
+                await runtime.put(req, copy);
+              } catch {
+                /* التخزين فشل: الرد نفسه سليم ومش هيضيع عشانه. */
+              }
+            })();
+          }
           return res;
         } catch {
           return new Response("", { status: 504 });
@@ -160,19 +186,34 @@ self.addEventListener("fetch", (event) => {
   if (isQuranApi(req.url) || isPrayerApi(req.url)) {
     event.respondWith(
       (async () => {
-        const cache = await caches.open(RUNTIME);
+        /* الرد بيترجع أولًا، والتخزين بيمشي في الخلفية بحالُه.
+           قبل كده كان await cache.put جوه نفس الـtry: لو الكتابة فشلت (حصة
+           تخزين خلصت، أو iOS سايب مساحة قليلة لـweb app على الشاشة الرئيسية)
+           الـcatch كان بيشتغل والرد الناجح بيتحوّل لـ503 "offline"، فالتطبيق
+           يقول "تعذّر تحميل السورة. تأكد من الاتصال" وشبكته سليمة. */
+        let res;
         try {
-          const res = await fetch(req);
-          if (res.ok) await cache.put(req, res.clone());
-          return res;
+          res = await fetch(req);
         } catch {
-          const hit = await cache.match(req);
+          const hit = await caches.match(req);
           if (hit) return hit;
           return new Response(JSON.stringify({ offline: true }), {
             status: 503,
             headers: { "Content-Type": "application/json" },
           });
         }
+        if (res && res.ok) {
+          const copy = res.clone();
+          void (async () => {
+            try {
+              const cache = await caches.open(RUNTIME);
+              await cache.put(req, copy);
+            } catch {
+              /* مفيش مساحة أو التخزين مقفول: الرد وصل خلاص، وده اللي يهم. */
+            }
+          })();
+        }
+        return res;
       })(),
     );
     return;
@@ -185,7 +226,16 @@ self.addEventListener("fetch", (event) => {
         const hit = await cache.match(req);
         if (hit) return hit;
         const res = await fetch(req);
-        if (res.ok) await cache.put(req, res.clone());
+        if (res.ok) {
+          const copy = res.clone();
+          void (async () => {
+            try {
+              await cache.put(req, copy);
+            } catch {
+              /* التخزين فشل: الملف نفسه اتسلّم. */
+            }
+          })();
+        }
         return res;
       })(),
     );
@@ -198,7 +248,16 @@ self.addEventListener("fetch", (event) => {
         const cache = await caches.open(SHELL);
         try {
           const res = await fetch(req);
-          if (res.ok) await cache.put(req, res.clone());
+          if (res.ok) {
+            const copy = res.clone();
+            void (async () => {
+              try {
+                await cache.put(req, copy);
+              } catch {
+                /* التخزين فشل: الصفحة نفسها اتسلّمت. */
+              }
+            })();
+          }
           return res;
         } catch {
           const hit = (await cache.match(req)) || (await cache.match("/"));
